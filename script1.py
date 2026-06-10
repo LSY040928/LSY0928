@@ -784,7 +784,7 @@ def date_whether(seat_dict, driver):
     found_full_day = False
     found_half_day = False
     # print(seat_dict)
-    random.seed(int("20241299212"))
+    random.seed(int("20231107227"))
     shuffled_keys = list(seat_dict.keys())
     random.shuffle(shuffled_keys)
     # 定义需要检查的时间段
@@ -1163,8 +1163,8 @@ import shutil
 def main():
     """主函数：循环登录多个账号并执行操作"""
     account_password4 = {
-        "20241299212": "000000",
-        "20241299212": "000000"
+        "20231107227": "lsy0928",
+        "20231107227": "lsy0928"
     }
     sit_avilable, day_type = None, None
     users = {"自定义": [account_password4, "三楼智慧研修空间", "127"]}
