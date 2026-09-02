@@ -1167,7 +1167,7 @@ def main():
         "20231107227": "lsy0928"
     }
     sit_avilable, day_type = None, None
-    users = {"自定义": [account_password4, "三楼智慧研修空间", "132"]}
+    users = {"自定义": [account_password4, "三楼智慧研修空间", "128"]}
     user = "自定义"
     total_accounts = list(users[user][0].items())
     reading_room = users[user][1]
