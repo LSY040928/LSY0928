@@ -82,6 +82,37 @@ def _preprocess_crop(pil_img, target_h=48, target_w=320):
     canvas[:, :, :new_w] = arr
     return paddle.to_tensor(canvas[np.newaxis, :])
 
+def _model_pick_bbox(bg_image, candidates, char, used_idx):
+    """ddddocr 认不出目标字时的兜底：用自训模型按 softmax 概率挑选候选框"""
+    try:
+        if not CUSTOM_MODEL_LOADED:
+            return None
+        try:
+            dict_idx = _char_dict.index(char)
+        except ValueError:
+            print(f"✗ '{char}' 不在自训模型字符表中")
+            return None
+        import scipy.special
+        best_score, best = -1.0, None
+        for _i, _bbox, _rec in candidates:
+            if _i in used_idx:
+                continue
+            _x1, _y1, _x2, _y2 = _bbox
+            _crop = bg_image.crop((max(0, _x1 - 4), max(0, _y1 - 4), _x2 + 4, _y2 + 4))
+            _tensor = _preprocess_crop(_crop)
+            _names = _rec_model.get_input_names()
+            _rec_model.get_input_handle(_names[0]).copy_from_cpu(_tensor.numpy())
+            _rec_model.run()
+            _preds = _rec_model.get_output_handle(_rec_model.get_output_names()[0]).copy_to_cpu()
+            _logits = _preds[0] if _preds.ndim == 3 else _preds
+            _prob = float(np.max(scipy.special.softmax(_logits, axis=1)[:, dict_idx]))
+            if _prob > best_score:
+                best_score, best = _prob, (_i, _bbox, _prob)
+        return best
+    except Exception as _exc:
+        print(f"模型兜底匹配异常: {_exc}")
+        return None
+
 print("正在初始化环境...")
 import os
 abs_model_dir = os.path.abspath(_MODEL_DIR)
@@ -335,7 +366,16 @@ def solve_click_captcha(driver):
                 click_coords.append(coord)
                 print(f"✓ '{char}' 在坐标 {coord}")
             else:
-                print(f"✗ 未找到 '{char}'")
+                _fb = _model_pick_bbox(bg_image, candidate_preds, char, used_bboxes)
+                if _fb:
+                    _i, _bb, _score = _fb
+                    used_bboxes.add(_i)
+                    _x1, _y1, _x2, _y2 = _bb
+                    coord = ((_x1 + _x2) // 2, (_y1 + _y2) // 2)
+                    click_coords.append(coord)
+                    print(f"✓ '{char}' 模型兜底 → 坐标 {coord} (score={_score:.4f})")
+                else:
+                    print(f"✗ 未找到 '{char}'")
 
     return click_coords, bg_img_elem, chars_to_click
 
@@ -642,13 +682,23 @@ def choose_it(driver, sit_avilable, idx, reading_room, day_type, max_attempts=50
 
                                 except TimeoutException:
                                     print("未检测到任何提示，可能预约失败")
+                                    try:
+                                        if not os.path.exists("screenshots/first_fail.txt"):
+                                            os.makedirs("screenshots", exist_ok=True)
+                                            with open("screenshots/first_fail.txt", "w", encoding="utf-8") as _fh:
+                                                _fh.write(driver.page_source)
+                                            print("已保存首次失败页面: screenshots/first_fail.txt")
+                                            print("=== 页面片段开始 ===")
+                                            print(driver.page_source[:1500])
+                                            print("=== 页面片段结束 ===")
+                                    except Exception as _e:
+                                        print(f"保存失败页面出错: {_e}")
 
                         except TimeoutException:
                             # 如果没有出现"正在玩命预约中"元素，则直接检查结果
                             print("未检测到'正在玩命预约中'提示，直接检查预约结果")
                             time.sleep(1)
-                            timestamp = time.strftime("%Y%m%d_%H%M%S")
-                            screenshot_path = f"screenshots/screenshot_immediate_{timestamp}.png"
+                            screenshot_path = "screenshots/screenshot_last_attempt.png"
                             os.makedirs("screenshots", exist_ok=True)
                             driver.save_screenshot(screenshot_path)
                             print(f"已截图：{screenshot_path}")
@@ -691,6 +741,17 @@ def choose_it(driver, sit_avilable, idx, reading_room, day_type, max_attempts=50
 
                                 except TimeoutException:
                                     print("未检测到任何提示，可能预约失败")
+                                    try:
+                                        if not os.path.exists("screenshots/first_fail.txt"):
+                                            os.makedirs("screenshots", exist_ok=True)
+                                            with open("screenshots/first_fail.txt", "w", encoding="utf-8") as _fh:
+                                                _fh.write(driver.page_source)
+                                            print("已保存首次失败页面: screenshots/first_fail.txt")
+                                            print("=== 页面片段开始 ===")
+                                            print(driver.page_source[:1500])
+                                            print("=== 页面片段结束 ===")
+                                    except Exception as _e:
+                                        print(f"保存失败页面出错: {_e}")
 
                             '''# 预约失败时截图
                             timestamp = time.strftime("%Y%m%d_%H%M%S")
