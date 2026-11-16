@@ -940,6 +940,7 @@ def prefer_whether(account, password, prefer_sit, reading_room, options):
             driver.quit()
             return None, None, None
     # 确认自习室
+    wait_until_630()  # wait for 06:30 booking window before reading the seat grid
     room_xpath = f'//*[contains(@class, "room-name") and contains(text(), "{reading_room}")]'
     element = WebDriverWait(driver, 10).until(
         EC.presence_of_element_located((By.XPATH, room_xpath))
