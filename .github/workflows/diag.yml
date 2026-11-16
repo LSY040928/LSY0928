@@ -1,0 +1,72 @@
+name: diag-site
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: curl probe
+        run: |
+          echo "UTC: $(date -u)"
+          getent hosts libseat.lnu.edu.cn || true
+          echo "== root =="
+          curl -sS -m 20 -D - -o body1.html "http://libseat.lnu.edu.cn/" || echo "rc=$?"
+          wc -c body1.html || true
+          head -c 400 body1.html || true
+          echo
+          echo "== libseat =="
+          curl -sS -m 20 -o body2.html -w "code=%{http_code} size=%{size_download} time=%{time_total}\n" "http://libseat.lnu.edu.cn/libseat/" || echo "rc=$?"
+          echo "== app.js =="
+          curl -sS -m 30 -o app.js -w "code=%{http_code} size=%{size_download} time=%{time_total}\n" "http://libseat.lnu.edu.cn/libseat/static/js/app.91deae66c4be3b22b18d.js" || echo "rc=$?"
+          echo "== api =="
+          curl -sS -m 20 -o api.json -w "code=%{http_code} size=%{size_download}\n" "http://libseat.lnu.edu.cn/libseat/sys/getCheckCode" || true
+          head -c 300 api.json || true
+      - name: setup chrome
+        uses: browser-actions/setup-chrome@v1
+      - name: setup chromedriver
+        uses: nanasess/setup-chromedriver@v2
+      - name: selenium probe
+        run: |
+          python -m pip install -q selenium
+          cat > probe.py <<'PY'
+          import json, time
+          from selenium import webdriver
+          from selenium.webdriver.chrome.options import Options
+          from selenium.webdriver.common.by import By
+          o = Options()
+          for a in ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--window-size=1920,1080', '--lang=zh-CN']:
+              o.add_argument(a)
+          d = webdriver.Chrome(options=o)
+          d.set_page_load_timeout(60)
+          try:
+              d.get('http://libseat.lnu.edu.cn/#/login')
+          except Exception as e:
+              print('GETERR', repr(e)[:400])
+          for i in range(8):
+              time.sleep(5)
+              n = len(d.find_elements(By.TAG_NAME, 'input'))
+              print('t=%ds inputs=%d url=%s title=%s' % ((i + 1) * 5, n, d.current_url, d.title))
+              if n:
+                  break
+          print('INPUTS', json.dumps([[x.get_attribute('placeholder'), x.get_attribute('type')] for x in d.find_elements(By.TAG_NAME, 'input')], ensure_ascii=False))
+          src = d.page_source
+          print('SRC_LEN', len(src))
+          print('SRC_HEAD', src[:900].replace('\n', ' '))
+          print('BODY', d.find_element(By.TAG_NAME, 'body').text[:500].replace('\n', ' | '))
+          print('CHROME', d.capabilities.get('browserVersion'))
+          try:
+              d.save_screenshot('/tmp/probe.png')
+              print('SHOT ok')
+          except Exception as e:
+              print('SHOTERR', e)
+          d.quit()
+          PY
+          python probe.py 2>&1 | tail -n 80
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diag-probe
+          path: /tmp/probe.png
