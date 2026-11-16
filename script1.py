@@ -133,6 +133,12 @@ def idtf_imf(account, password, options):
             # 尝试检测账号输入框，如果不存在则认为网站在维护中
             try:
                 # 设置较短的隐式等待时间，避免长时间等待
+                try:
+                    WebDriverWait(driver, 20).until(
+                        EC.presence_of_element_located((By.TAG_NAME, 'input'))
+                    )
+                except TimeoutException:
+                    pass
                 driver.implicitly_wait(3)
                 # 尝试查找账号输入框
                 username_input_exists = driver.find_elements(By.CSS_SELECTOR, 'input[placeholder="请输入账号"]')
@@ -1183,6 +1189,7 @@ def main():
             options = ChromeOptions()
             options.use_chromium = True
             options.add_argument('--disable-blink-features=AutomationControlled')
+            options.add_argument('--disable-features=HttpsUpgrades,HttpsFirstModeV2,HttpsFirstBalancedModeAutoEnable')
             options.add_argument('--disable-extensions')
             options.add_argument('--disable-plugins')
             options.add_argument('--disable-images')  # 禁用图片加载，提高速度
