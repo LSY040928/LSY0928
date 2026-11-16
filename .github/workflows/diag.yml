@@ -2,6 +2,9 @@ name: diag-site
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/diag.yml'
 
 jobs:
   diag:
