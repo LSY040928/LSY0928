@@ -6,89 +6,26 @@ on:
     paths:
       - '.github/workflows/diag.yml'
 
+permissions:
+  actions: write
+  contents: read
+
 jobs:
   diag:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
-      - name: http probe
+      - name: dispatch main workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          python -m pip install -q requests
-          python - <<'PY'
-          import requests
-          url = 'http://libseat.lnu.edu.cn/libseat/'
-          base = {
-              'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
-              'Accept-Language': 'zh-CN,zh;q=0.9',
-              'Accept-Encoding': 'gzip, deflate, br, zstd',
-          }
-          uas = {
-              'curl': 'curl/8.5.0',
-              'headless': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/157.0.8103.50 Safari/537.36',
-              'chrome': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.8103.50 Safari/537.36',
-          }
-          for k, ua in uas.items():
-              h = dict(base)
-              h['User-Agent'] = ua
-              try:
-                  r = requests.get(url, headers=h, timeout=25, allow_redirects=True)
-                  print(k, 'status', r.status_code, 'len', len(r.content), 'enc', r.headers.get('Content-Encoding'), 'ct', r.headers.get('Content-Type'))
-                  print('  hist', [(x.status_code, x.headers.get('location')) for x in r.history])
-                  print('  head', r.text[:100].replace('\n', ' '))
-              except Exception as e:
-                  print(k, 'ERR', repr(e)[:200])
-          PY
-      - name: setup chrome
-        uses: browser-actions/setup-chrome@v1
-      - name: setup chromedriver
-        uses: nanasess/setup-chromedriver@v2
-      - name: selenium variants
-        run: |
-          python -m pip install -q selenium
-          cat > probe.py <<'PY'
-          import time
-          from selenium import webdriver
-          from selenium.webdriver.chrome.options import Options
-          from selenium.webdriver.common.by import By
-          UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.8103.50 Safari/537.36'
-          variants = [
-              ('plain', [], 'http://libseat.lnu.edu.cn/#/login'),
-              ('ignorecert', ['--ignore-certificate-errors'], 'http://libseat.lnu.edu.cn/#/login'),
-              ('ua', ['--user-agent=' + UA], 'http://libseat.lnu.edu.cn/#/login'),
-              ('direct', [], 'http://libseat.lnu.edu.cn/libseat/#/login'),
-              ('nohf', ['--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable'], 'http://libseat.lnu.edu.cn/#/login'),
-          ]
-          for tag, extra, url in variants:
-              o = Options()
-              for a in ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--window-size=1920,1080', '--lang=zh-CN'] + extra:
-                  o.add_argument(a)
-              try:
-                  d = webdriver.Chrome(options=o)
-              except Exception as e:
-                  print(tag, 'DRIVERR', repr(e)[:160]); continue
-              d.set_page_load_timeout(45)
-              try:
-                  d.get(url)
-              except Exception as e:
-                  print(tag, 'GETERR', repr(e)[:160])
-              n = 0
-              for i in range(5):
-                  time.sleep(3)
-                  n = len(d.find_elements(By.TAG_NAME, 'input'))
-                  if n:
-                      break
-              try:
-                  src = d.page_source
-              except Exception:
-                  src = ''
-              try:
-                  info = d.execute_script('return [location.href, document.readyState, document.documentElement.outerHTML.length]')
-              except Exception as e:
-                  info = ['ERR', repr(e)[:80]]
-              print(tag, 'inputs', n, 'srclen', len(src), 'info', info)
-              print(tag, 'head', src[:160].replace('\n', ' '))
-              if n:
-                  print(tag, 'INPUTS', [[x.get_attribute('placeholder'), x.get_attribute('type')] for x in d.find_elements(By.TAG_NAME, 'input')])
-              d.quit()
-          PY
-          python probe.py 2>&1 | tail -n 80
+          code=$(curl -sS -o /tmp/resp.json -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/LSY040928/LSY0928/actions/workflows/final_model.yml/dispatches" \
+            -d '{"ref":"main"}')
+          echo "dispatch http=$code"
+          cat /tmp/resp.json || true
+          if [ "$code" != "204" ]; then echo "dispatch failed"; exit 1; fi
+          echo "dispatched ok"
