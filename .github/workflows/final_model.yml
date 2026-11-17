@@ -1,9 +1,12 @@
 name: Run Script Daily at 6:00 seat_v6
 on:
   schedule:
-    # 北京时间 6:00 = UTC 时间 22:00（前一天）
-    - cron: '30 17 * * *'
+    # 北京时间 05:52 启动（= UTC 21:52 前一天）。脚本内部会自己等到 06:30 开放再约座。
+    # 避开整点，是因为 GitHub 的定时任务在整点最容易排队延迟。
+    - cron: '52 21 * * *'
   workflow_dispatch:
+  repository_dispatch:
+    types: [seat-run]
 jobs:
   run-script:
     runs-on: ubuntu-24.04
@@ -14,6 +17,12 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+
+      - name: Log trigger info
+        run: |
+          echo "event=${{ github.event_name }}"
+          echo "utc=$(date -u)"
+          echo "beijing=$(TZ=Asia/Shanghai date)"
 
       - name: Set up Python 3.9
         uses: actions/setup-python@v5
