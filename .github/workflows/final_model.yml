@@ -1,12 +1,20 @@
 name: Run Script Daily at 6:00 seat_v6
 on:
   schedule:
-    # 北京时间 05:52 启动（= UTC 21:52 前一天）。脚本内部会自己等到 06:30 开放再约座。
-    # 避开整点，是因为 GitHub 的定时任务在整点最容易排队延迟。
+    # 北京时间 05:52 / 06:05 各触发一次（UTC 前一天 21:52 / 22:05）。
+    # 脚本内部会自己等到 06:30 开放再约座，所以早到没关系，晚到才是问题；
+    # 多埋一个时间点，是为了 GitHub 调度延迟时还有第二次机会。
+    # 避免用整点（21:00/22:00），整点是 GitHub 定时任务最容易排队延迟的时刻。
     - cron: '52 21 * * *'
+    - cron: '05 22 * * *'
   workflow_dispatch:
   repository_dispatch:
     types: [seat-run]
+
+# 同一个组里只跑一个：后触发的排队，不会和前一个同时登录同一账号打架。
+concurrency:
+  group: seat-booking
+  cancel-in-progress: false
 jobs:
   run-script:
     runs-on: ubuntu-24.04
