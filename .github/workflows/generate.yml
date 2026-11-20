@@ -6,19 +6,21 @@ on:
       - 'configs/config.json'
       - 'templates/script_template1.py.j2'
       - 'templates/script_template2.py.j2'
+  workflow_dispatch:
 
 jobs:
   generate:
-    runs-on: ubuntu-latest
-
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v5
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.12'
 
       - name: Install dependencies
         run: |
